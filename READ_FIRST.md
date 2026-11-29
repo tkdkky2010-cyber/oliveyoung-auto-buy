@@ -49,7 +49,12 @@ Cloudflare `사람인지 확인하십시오` 칸이 뜨면 로그에 `★` 가 �
 python3 phone_auto/threads_buy.py prepare <계정번호> lotte <쓰레드링크>   # 결제하기 직전까지
 python3 phone_auto/threads_buy.py pay <계정번호> lotte <쓰레드링크>       # 주문완료까지 (실제 결제)
 python3 phone_auto/threads_buy.py pay-all 1-10 lotte <쓰레드링크>       # 계정마다 로그아웃→로그인→쓰레드→구매 반복 (1,3,5 형식도 가능)
+python3 phone_auto/threads_buy.py pay 1 hyundai <링크> --qty 2           # 수량 2 (맨 끝에 --qty N)
 ```
+
+- 2026-11-29 실측(ORDER_STEPMAP 14): 자동로그인 해제 안내는 `아니오`, 로그인 버튼 재탭 금지, 옵션 1개 상품은 `옵션뷰레이어 열기`에서 수량,
+  주문서 결제하기를 옵션으로 오인하던 버그 수정, 현대카드 앱이 V3 Mobile Plus 업데이트를 요구할 수 있음.
+- 쓰레드 크롬에서 링크 탭이 안 먹으면(팝업 재등장) 크롬 devtools 로 `oy.run/<코드>` 전체 주소를 읽어 그 주소로 실행한다(사용자 승인 2026-11-29).
 
 - 시작 시 올영 앱을 켜서 지금 계정을 무조건 로그아웃 → accounts.json 의 <계정번호> 로 로그인. 쓰레드 글의 올영 링크를 **좌표로 탭** → 앱 상품 페이지 → 구매하기 → 바로구매 → 주문서(이후 `phone_pay` 와 같음).
 - 링크로 들어갔는데 홈/로그인 폼이 뜨면 (로그인 후) 올영 앱 강제종료 → 쓰레드부터 다시, 최대 3번.

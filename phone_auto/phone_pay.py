@@ -187,6 +187,8 @@ def payment_area():
             raise PayStop("결제 영역을 찾지 못함")
         if tappable(card) and tappable(check) and tappable(find(tree, rid="btnPay")):
             return tree
+        if tappable(card) and pl._bounds(check)[1] >= SAFE_BOTTOM:   # 카드 칸과 동의 칸이 한 화면에 안 들어감 → agree_area 로
+            return tree
         scroll_up(max(pl._bounds(check)[1] and 1320 - pl._bounds(check)[1], 200))   # 동의 칸을 y≈1320 으로 (실측 배치)
     raise PayStop("결제 영역을 화면에 띄우지 못함")
 
@@ -221,6 +223,19 @@ def select_card(card: str, tree):
         raise PayStop("카드 또는 일시불 확인 실패")
     log(f"{name} 일시불")
     return tree
+
+
+def agree_area(card: str):
+    """카드 고른 뒤 '모두 동의'·결제하기가 보이게 천천히 내린다. 2026-11-29 실측: '포인트 사용' 칸이 생겨
+    카드 칸(y 1520)과 동의 칸이 한 화면에 안 들어간다. 내린 뒤 카드·일시불을 다시 확인한다."""
+    for _ in range(5):
+        tree = pl.dump_tree(retries=2)
+        if tappable(find(tree, rid="auto-all-check")) and tappable(find(tree, rid="btnPay")):
+            if text_of(tree, "acqrCd") != CARD_NAMES[card] or text_of(tree, "instMmCnt") != "일시불":
+                raise PayStop("내린 뒤 카드 또는 일시불 확인 실패")
+            return tree
+        pl.shell("input", "swipe", "540", "1500", "540", "900", "600")
+    raise PayStop("모두 동의·결제하기를 화면에 띄우지 못함")
 
 
 def checkbox_is_dark(box: tuple[int, int, int, int]) -> bool:

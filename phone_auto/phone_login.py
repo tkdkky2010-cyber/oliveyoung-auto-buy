@@ -484,6 +484,24 @@ def ensure_auto_login_checked(layout: dict, tree: ET.Element | None = None) -> N
     tap(xy)
     time.sleep(0.25)
     print("[phone_login] 자동 로그인 체크 탭", flush=True)
+    keep_auto_login()
+
+
+def keep_auto_login(timeout: float = 3) -> None:
+    """이미 켜진 자동로그인을 누르면 '자동로그인을 해제하시겠어요?' 안내(아니오/예)가 뜬다 (2026-11-29 실측).
+    이 창이 로그인 버튼을 덮어 첫 로그인 탭이 씹혔다 → '아니오'로 닫아 자동로그인을 유지한다."""
+    end = time.time() + timeout
+    while time.time() < end:
+        ocr = ocr_texts(adb_screencap())
+        if any("해제하시겠어요" in t["text"].replace(" ", "") for t in ocr):
+            no = next((t for t in ocr if t["text"].strip() == "아니오"), None)
+            if no is None:
+                shot_login("auto_login_dialog_no_button")
+                raise RuntimeError("'자동로그인 해제' 안내에서 '아니오'를 못 찾음")
+            tap((no["cx"], no["cy"]))
+            print("[phone_login] '자동로그인 해제' 안내 → 아니오", flush=True)
+            time.sleep(0.5)
+            return
 
 
 def fill_form(acct: dict, code: str, layout: dict, tree: ET.Element | None = None) -> str:
@@ -505,7 +523,9 @@ def fill_form(acct: dict, code: str, layout: dict, tree: ET.Element | None = Non
     xy = locate("login_button", layout, tree, dump_texts(tree))
     if xy is None:
         return "login_button"
+    shot_login("1_before_tap")
     tap(xy)
+    shot_login("2_after_tap")
     return ""
 
 
@@ -714,6 +734,12 @@ def dismiss_error(layout: dict) -> None:
     xy = locate("error_ok", layout, tree, texts)
     if xy:
         tap(xy); time.sleep(0.8)
+
+
+def shot_login(tag: str) -> None:
+    """로그인 탭 전후 화면을 남긴다 (사용자 지시 2026-11-29)."""
+    LOG_DIR.mkdir(exist_ok=True)
+    adb_screencap().save(LOG_DIR / f"login_{dt.datetime.now():%H%M%S}_{tag}.png")
 
 
 def shot_fail(no: str, tag: str) -> None:
