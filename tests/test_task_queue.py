@@ -297,6 +297,12 @@ def test_lotte_card_must_be_on_screen():
         pp.check_lotte_card(["CJ올리브영", "50,910원", "LOCA 365 카드 (1234)"])
         with pytest.raises(pp.PayStop):
             pp.check_lotte_card(["CJ올리브영", "50,910원", "롯데카드 아이행복"])
+        pp.LOTTE_CARD = "LOCA 365 카드"
+        pp.check_lotte_card(["LOCA 365카드"])            # 띄어쓰기만 다름 → 100%
+        with pytest.raises(pp.PayStop):
+            pp.check_lotte_card(["LOCA 385 카두"])        # 2글자 다름 (78%) → 멈춤
+        pp.LOTTE_CARD = "The CJ-M Edition2"
+        pp.check_lotte_card(["The CJ-M Editon2 (1234)"])   # 한 글자 빠짐 (93%) → 진행
         pp.LOTTE_CARD = ""
         pp.check_lotte_card(["CJ올리브영"])   # 비우면 확인 안 함 (명령줄)
     finally:

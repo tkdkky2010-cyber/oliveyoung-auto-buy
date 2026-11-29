@@ -52,9 +52,9 @@
         <select name="card"><option value="lotte">롯데카드</option><option value="hyundai">현대카드</option></select>
         <small class="muted">삼성카드는 사용하지 않습니다</small>
       </label>
-      <label>카드 이름 (필수)
+      <label>카드명을 써주세요 (필수)
         <input name="card_name" required minlength="2" maxlength="60" placeholder="카드사 앱에 보이는 이름 (예: The CJ-M Edition2)">
-        <small class="muted">띄어쓰기·대소문자 무시 · 현대: 앱 안에서 이 카드 한 장만 골라 결제, 없거나 여러 장이면 멈춤 · 롯데: 결제요청 화면에 이 이름이 안 보이면 멈춤</small>
+        <small class="muted">띄어쓰기·대소문자 무시 · 현대: 앱 안에서 이 카드 한 장만 골라 결제, 없거나 여러 장이면 멈춤 · 롯데: 결제 직전 화면을 읽어 이 이름과 90% 이상 같을 때만 결제, 아니면 멈춤</small>
       </label>
       <label>옵션 번호 <input name="option" type="number" min="1" placeholder="옵션 1개면 비움"></label>
       <label>구매 수량 <input name="quantity" type="number" min="1" max="10" value="1"></label>

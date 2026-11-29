@@ -18,6 +18,7 @@ PIN_MODE="manual" 이면 키패드에서 멈추고 사용자가 폰에서 직접
 """
 from __future__ import annotations
 
+import difflib
 import os
 import re
 import sys
@@ -344,17 +345,33 @@ def enter_loca_app(timeout: float = 30) -> None:
     raise PayStop(f"LOCA 결제요청 미도달 (현재 화면: {focus().split('/')[-1]})")
 
 
+CARD_MATCH_MIN = 0.9   # 카드 이름 싱크로율 하한 (사용자 지시 2026-11-29: 완전 일치가 아니라 90% 이상이면 진행)
+
+
+def card_similarity(name: str, text: str) -> float:
+    """띄어쓰기·대소문자 무시 싱크로율(0~1). 화면 글자가 더 길면 같은 길이 구간 중 가장 비슷한 곳과 비교한다
+    ('LOCA 365 카드 (1234)' 안의 'LOCA 365')."""
+    key = lambda s: "".join(s.split()).lower()
+    a, b = key(name), key(text)
+    if not a or not b:
+        return 0.0
+    if len(b) <= len(a):
+        return difflib.SequenceMatcher(None, a, b).ratio()
+    return max(difflib.SequenceMatcher(None, a, b[i:i + len(a)]).ratio() for i in range(len(b) - len(a) + 1))
+
+
 def check_lotte_card(shown: list[str]) -> None:
-    """LOCA 결제요청 화면에 지정 카드 이름이 보이는지 (사용자 지시 2026-11-29: 다른 사장님은 롯데카드가 여러 장일 수 있다).
-    ⚠️ 카드 여러 장일 때 LOCA 화면·카드 바꾸는 경로는 미실측 → 이름이 안 보이면 결제하지 않고 화면 글자를 남기고 멈춘다."""
+    """LOCA 결제요청 화면(dump 글자)에 지정 카드 이름이 싱크로율 90% 이상으로 보이는지 (사용자 지시 2026-11-29:
+    다른 사장님은 롯데카드가 여러 장일 수 있다). ⚠️ 카드 여러 장일 때 LOCA 화면·카드 바꾸는 경로는 미실측
+    → 90% 미만이면 결제하지 않고 화면 글자를 남기고 멈춘다."""
     texts = [t for t in shown if t.strip()]
     log(f"LOCA 결제요청 화면 글자: {texts}")   # 카드 여러 장 화면 실측용
     if not LOTTE_CARD:
         return
-    key = lambda s: "".join(s.split()).lower()
-    if not any(key(LOTTE_CARD) in key(t) for t in texts):
-        raise PayStop(f"LOCA 결제요청 화면에 카드 '{LOTTE_CARD}' 가 안 보임 — 결제 안 함 (화면 글자: {texts})")
-    log(f"LOCA 카드 확인: {LOTTE_CARD}")
+    score, best = max(((card_similarity(LOTTE_CARD, t), t) for t in texts), default=(0.0, ""))
+    if score < CARD_MATCH_MIN:
+        raise PayStop(f"LOCA 결제요청 화면에 카드 '{LOTTE_CARD}' 가 안 보임 (가장 비슷한 '{best}' {score:.0%}) — 결제 안 함")
+    log(f"LOCA 카드 확인: '{LOTTE_CARD}' ≈ '{best}' 싱크로율 {score:.0%}")
 
 
 def pay_lotte(amount: int, enter_pin: bool = True) -> bool:
@@ -364,7 +381,8 @@ def pay_lotte(amount: int, enter_pin: bool = True) -> bool:
     shown = [n.get("text", "") for n in nodes(tree)]
     if f"{amount:,}원" not in shown or "CJ올리브영" not in shown:
         raise PayStop("LOCA 결제요청의 금액·가맹점이 주문서와 다름")
-    check_lotte_card(shown)
+    card_tree = pl.dump_tree(retries=2) or tree   # 결제 누르기 직전 화면을 다시 dump 해서 카드 이름 확인
+    check_lotte_card([n.get(k, "") for n in nodes(card_tree) for k in ("text", "content-desc")])
     pl.tap(center(find(tree, rid="bt_appcard_pay_request_payment")))
     log("LOCA 금액·가맹점 확인, 결제하기")
     wait_focus("SimpleNumberAuthActivity", 15)
