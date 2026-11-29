@@ -24,7 +24,7 @@ CARD_NAMES = {"lotte": "롯데카드", "hyundai": "현대카드"}
 BASKET_ICON = (1006, 142)   # 마이페이지·홈 우측 상단 장바구니 (실측)
 SAFE_TOP, SAFE_BOTTOM = 220, 2200   # 헤더·하단바에 가리지 않는 y 범위 (실측)
 HYUNDAI_PKG = "com.hyundaicard.appcard"
-HYUNDAI_CARD = "The CJ-M Edition2"   # 올영은 현대카드 앱에서 이 카드로 결제 (사용자 지정, ORDER_STEPMAP 8)
+HYUNDAI_CARD = "The CJ-M Edition2"   # 기본 카드 (사용자 지정, ORDER_STEPMAP 8). 실행 시 --card-name 으로 바꾼다 (사용자 지시 2026-11-29)
 POLL_SEC = 0.15
 START = time.time()
 
@@ -359,14 +359,24 @@ def hyundai_cards(tree) -> list[dict]:
     return out
 
 
+def match_card(cards: list[dict], name: str) -> dict:
+    """카드 이름으로 정확히 한 장을 고른다. 공백·대소문자 무시, 완전 일치 우선, 없으면 포함 일치.
+    후보가 0장이거나 2장 이상이면 다른 카드로 결제되지 않게 멈춘다 (사용자 지시 2026-11-29: 지정 카드로만)."""
+    key = lambda s: "".join(s.split()).lower()
+    exact = [c for c in cards if key(c["name"]) == key(name)]
+    hits = exact or [c for c in cards if key(name) in key(c["name"])]
+    if len(hits) != 1:
+        raise PayStop(f"카드 '{name}' 후보 {len(hits)}장 — 정확한 이름 필요 (목록: {[c['name'] for c in cards]})")
+    return hits[0]
+
+
 def select_hyundai_card(tries: int = 3):
     """HYUNDAI_CARD 선택 + dump 재확인. 다른 카드로 결제되느니 멈춘다. 목록은 늦게 뜬다(3mall: 최대 30초)."""
     for _ in range(tries):
         tree = wait_tree(lambda t: bool(hyundai_cards(t)), 30, "현대카드 카드 목록")
         cards = hyundai_cards(tree)
-        hit = next((c for c in cards if HYUNDAI_CARD in c["name"]), None)
-        if hit is None:
-            raise PayStop(f"'{HYUNDAI_CARD}' 없음 (목록: {[c['name'] for c in cards]})")
+        log(f"현대카드 앱 카드 목록: {[c['name'] for c in cards]}")
+        hit = match_card(cards, HYUNDAI_CARD)
         if hit["selected"]:
             log(f"카드 선택 확인: {hit['name']}")
             return tree

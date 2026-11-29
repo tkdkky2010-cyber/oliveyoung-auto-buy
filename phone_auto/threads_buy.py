@@ -8,7 +8,7 @@
 <링크> = 쓰레드 글 주소, 또는 올영 상품 주소(바로 올영 앱으로 연다). [옵션번호] = 옵션이 여러 개일 때 몇 번째(1부터).
 옵션이 1개면 번호 없이 그걸 산다. 여러 개인데 번호가 없으면 옵션 목록을 보여주고 멈춘다 (사용자 지시 2026-11-27).
 
-사용:  python3 phone_auto/threads_buy.py prepare <계정번호> <lotte|hyundai> <링크> [옵션번호] [--qty N]   # 결제하기 직전까지 (수량 기본 1)
+사용:  python3 phone_auto/threads_buy.py prepare <계정번호> <lotte|hyundai> <링크> [옵션번호] [--qty N] [--card-name "카드이름"]   # 결제하기 직전까지 (수량 기본 1, 카드 기본 The CJ-M Edition2)
        python3 phone_auto/threads_buy.py pay <계정번호> <lotte|hyundai> <쓰레드링크>      # 주문완료까지 (실제 결제)
        python3 phone_auto/threads_buy.py pay-all <1-10|1,3,5> <lotte|hyundai> <쓰레드링크> # 계정마다 로그아웃→로그인→구매 반복
 """
@@ -358,15 +358,26 @@ def pay_all(spec: str, card: str, url: str, option: int | None = None, qty: int 
 
 def main() -> int:
     args = sys.argv[1:]
-    qty = 1
-    if len(args) >= 2 and args[-2] == "--qty" and args[-1].isdigit():   # 끝에 --qty N (사용자 지시 2026-11-29)
-        qty, args = int(args[-1]), args[:-2]
+    flags = {}
+    while len(args) >= 2 and args[-2] in ("--qty", "--card-name"):   # 끝에 --qty N / --card-name "카드이름" (사용자 지시 2026-11-29)
+        flags[args[-2]], args = args[-1], args[:-2]
+    if not flags.get("--qty", "1").isdigit():
+        print(__doc__)
+        return 2
+    qty = int(flags.get("--qty", "1"))
+    if "--card-name" in flags:
+        if args[2:3] != ["hyundai"]:
+            print("--card-name 은 hyundai 에서만 쓴다 (롯데 LOCA 는 카드 선택 화면 없음)")
+            return 2
+        pp.HYUNDAI_CARD = flags["--card-name"]
     if len(args) not in (4, 5) or args[0] not in ("prepare", "pay", "pay-all") or args[2] not in pp.CARD_NAMES \
             or (len(args) == 5 and not args[4].isdigit()):
         print(__doc__)
         return 2
     cmd, no, card, url = args[:4]
     option = int(args[4]) if len(args) == 5 else None
+    if card == "hyundai":
+        log(f"현대카드 앱 결제 카드: {pp.HYUNDAI_CARD}")
     try:
         {"prepare": prepare, "pay": pay, "pay-all": pay_all}[cmd](no, card, url, option, qty)
     except (PayStop, RuntimeError, ValueError) as e:

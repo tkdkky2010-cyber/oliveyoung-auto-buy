@@ -50,6 +50,7 @@ python3 phone_auto/threads_buy.py prepare <계정번호> lotte <쓰레드링크>
 python3 phone_auto/threads_buy.py pay <계정번호> lotte <쓰레드링크>       # 주문완료까지 (실제 결제)
 python3 phone_auto/threads_buy.py pay-all 1-10 lotte <쓰레드링크>       # 계정마다 로그아웃→로그인→쓰레드→구매 반복 (1,3,5 형식도 가능)
 python3 phone_auto/threads_buy.py pay 1 hyundai <링크> --qty 2           # 수량 2 (맨 끝에 --qty N)
+python3 phone_auto/threads_buy.py pay 1 hyundai <링크> --qty 2 --card-name "The CJ-M Edition2"   # 현대카드 앱 안의 카드 지정
 ```
 
 - 2026-11-29 실측(ORDER_STEPMAP 14): 자동로그인 해제 안내는 `아니오`, 로그인 버튼 재탭 금지, 옵션 1개 상품은 `옵션뷰레이어 열기`에서 수량,
