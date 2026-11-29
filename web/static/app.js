@@ -88,7 +88,7 @@ async function loadRuns() {
   if (!selectedRun) selectedRun = runs[0].id;
   el.innerHTML = runs.map((r) => `<div class="run-row ${r.id === selectedRun ? "sel" : ""}" data-id="${r.id}">
     <b>#${r.id}</b> <span class="st ${esc(r.status)}">${esc(STATUS_KO[r.status] || r.status)}</span>
-    <span>${esc(MODE_KO[r.mode] || r.mode)}</span> <span>${r.card === "lotte" ? "롯데" : "현대 · " + esc(r.card_name || "")}</span>
+    <span>${esc(MODE_KO[r.mode] || r.mode)}</span> <span>${r.card === "lotte" ? "롯데" : "현대"} · ${esc(r.card_name || "")}</span>
     <span>계정 ${esc(r.accounts.split(",").length)}개</span> <span class="link">${esc(r.link)}</span>
     <span class="muted">${esc(r.created_at.replace("T", " "))}</span></div>`).join("");
   el.querySelectorAll(".run-row").forEach((row) => row.onclick = () => { selectedRun = Number(row.dataset.id); loadRuns(); loadDetail(); });
@@ -164,7 +164,7 @@ function renderDetail(snap) {
 
 async function control(run, act) {
   if (act === "start" && run.mode === "pay" &&
-      !confirm(`실제 결제를 시작합니다.\n계정 ${run.accounts.split(",").length}개 · ${run.card === "lotte" ? "롯데카드" : "현대카드 (" + run.card_name + ")"}\n계속할까요?`)) return;
+      !confirm(`실제 결제를 시작합니다.\n계정 ${run.accounts.split(",").length}개 · ${run.card === "lotte" ? "롯데카드" : "현대카드"} (${run.card_name})\n계속할까요?`)) return;
   if (act === "stop" && !confirm("중지할까요? 결제 진행 중이면 결과를 확인한 뒤 멈춥니다.")) return;
   try { renderDetail(await api(`/api/runs/${run.id}/${act}`, { method: "POST" })); loadRuns(); }
   catch (e) { alert(e.message); }
@@ -227,20 +227,12 @@ function connectStream() {
 
 function refreshAll() { loadRuns(); loadDetail(); loadOrders(); loadDevices(); }
 
-function syncCardName() {   // 카드 이름은 현대카드일 때만 (롯데 LOCA 앱은 카드 선택 화면 없음)
-  const f = $("#form-run");
-  $("#card-name-label").style.display = f.card.value === "hyundai" ? "" : "none";
-  f.card_name.required = f.card.value === "hyundai";
-}
-$("#form-run").card.onchange = syncCardName;
-syncCardName();
-
 $("#form-run").onsubmit = async (e) => {
   e.preventDefault();
   const f = e.target;
   const body = {
     link: f.link.value.trim(), accounts: f.accounts.value.trim(), card: f.card.value, mode: f.mode.value,
-    card_name: f.card.value === "hyundai" ? f.card_name.value.trim() : "",
+    card_name: f.card_name.value.trim(),
     option: f.option.value ? Number(f.option.value) : null, quantity: Number(f.quantity.value || 1),
     max_amount_per_account: Number(f.max_amount_per_account.value || 0), max_total_amount: Number(f.max_total_amount.value || 0),
     address_keyword: f.address_keyword.value.trim(),

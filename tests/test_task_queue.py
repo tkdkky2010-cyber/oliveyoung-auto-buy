@@ -284,7 +284,23 @@ def test_hyundai_requires_card_name():
         reg(m, card_name="")
     rid = reg(m, card_name="  The  CJ-M Edition2 ")
     assert m.snapshot(rid)["run"]["card_name"] == "The CJ-M Edition2"
-    assert m.snapshot(reg(m, card="lotte", card_name="아무거나"))["run"]["card_name"] == ""
+    with pytest.raises(ValueError):
+        reg(m, card="lotte", card_name="")
+    assert m.snapshot(reg(m, card="lotte", card_name="LOCA 365"))["run"]["card_name"] == "LOCA 365"
+
+
+def test_lotte_card_must_be_on_screen():
+    import phone_pay as pp
+    old = pp.LOTTE_CARD
+    try:
+        pp.LOTTE_CARD = "loca 365"
+        pp.check_lotte_card(["CJ올리브영", "50,910원", "LOCA 365 카드 (1234)"])
+        with pytest.raises(pp.PayStop):
+            pp.check_lotte_card(["CJ올리브영", "50,910원", "롯데카드 아이행복"])
+        pp.LOTTE_CARD = ""
+        pp.check_lotte_card(["CJ올리브영"])   # 비우면 확인 안 함 (명령줄)
+    finally:
+        pp.LOTTE_CARD = old
 
 
 def test_match_card_only_exact_one():

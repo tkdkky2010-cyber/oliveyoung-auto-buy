@@ -23,7 +23,7 @@ def client(tmpdb, monkeypatch, tmp_path):
 
 
 def body(**kw):
-    b = {"link": LINK, "accounts": "1-2", "card": "lotte", "mode": "simulate", "address_keyword": "홍길동",
+    b = {"link": LINK, "accounts": "1-2", "card": "lotte", "card_name": "LOCA 365", "mode": "simulate", "address_keyword": "홍길동",
          "account_delay": 0}
     b.update(kw)
     return b

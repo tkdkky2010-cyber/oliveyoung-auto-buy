@@ -387,11 +387,8 @@ def main() -> int:
         print(__doc__)
         return 2
     quantity = int(flags.get("--qty", "1"))
-    if "--card-name" in flags:
-        if args[2:3] != ["hyundai"]:
-            print("--card-name 은 hyundai 에서만 쓴다 (롯데 LOCA 는 카드 선택 화면 없음)")
-            return 2
-        pp.HYUNDAI_CARD = flags["--card-name"]
+    if "--card-name" in flags:   # 현대: 앱 안에서 그 카드 선택 / 롯데: LOCA 결제요청 화면에 그 이름이 보여야 결제
+        pp.HYUNDAI_CARD = pp.LOTTE_CARD = flags["--card-name"]
     if len(args) not in (4, 5) or args[0] not in ("prepare", "pay", "pay-all") or args[2] not in pp.CARD_NAMES \
             or (len(args) == 5 and not args[4].isdigit()):
         print(__doc__)
@@ -399,8 +396,7 @@ def main() -> int:
     cmd, no, card, url = args[:4]
     option = int(args[4]) if len(args) == 5 else None
     try:
-        if card == "hyundai":
-            log(f"현대카드 앱 결제 카드: {pp.HYUNDAI_CARD}")
+        log(f"결제 카드 이름: {pp.HYUNDAI_CARD if card == 'hyundai' else (pp.LOTTE_CARD or '(확인 안 함)')}")
         {"prepare": prepare, "pay": pay, "pay-all": pay_all}[cmd](no, card, url, option, quantity)
     except (PayStop, RuntimeError, ValueError) as e:
         log(f"중단: {e}")

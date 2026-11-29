@@ -102,6 +102,7 @@ class PhoneFlow:
         self.pp.ORDER_GUARD, self.pp.PAY_HOOK, self.pl.AUTH_HOOK = guard, pay_hook, auth_hook
         self.pp.PIN_MODE = pin_mode
         self.pp.HYUNDAI_CARD = card_name or self.pp.HYUNDAI_CARD_DEFAULT   # 현대카드 앱 안에서 고를 카드 (작업마다)
+        self.pp.LOTTE_CARD = card_name   # LOCA 결제요청 화면에 보여야 하는 카드
         self.pl.CANCEL_CHECK = cancel_check   # Cloudflare 대기 중 일시정지·중지에 바로 반응
 
     def unbind(self):
@@ -259,10 +260,8 @@ class TaskManager:
         if card not in CARDS:
             raise ValueError("카드는 lotte(롯데) 또는 hyundai(현대)만 — 삼성카드 사용 금지")
         card_name = " ".join((p.get("card_name") or "").split())
-        if card == "hyundai" and len(card_name) < 2:
-            raise ValueError("현대카드는 카드 이름이 필수입니다 — 현대카드 앱에 보이는 이름 (예: The CJ-M Edition2)")
-        if card != "hyundai":
-            card_name = ""   # 롯데(LOCA) 앱은 카드 선택 화면이 없다
+        if len(card_name) < 2:   # 사장님마다 카드가 여러 장일 수 있다 — 롯데·현대 모두 필수 (사용자 지시 2026-11-29)
+            raise ValueError("카드 이름은 필수입니다 — 카드사 앱에 보이는 이름 (예: The CJ-M Edition2)")
         link = (p.get("link") or "").strip()
         if not LINK_RE.match(link):
             raise ValueError("쓰레드 글 주소 또는 올리브영 상품 주소(https://…)를 넣어 주세요")

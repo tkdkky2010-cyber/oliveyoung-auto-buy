@@ -32,6 +32,7 @@ BASKET_ICON = (1006, 142)   # 마이페이지·홈 우측 상단 장바구니 (�
 SAFE_TOP, SAFE_BOTTOM = 220, 2200   # 헤더·하단바에 가리지 않는 y 범위 (실측)
 HYUNDAI_PKG = "com.hyundaicard.appcard"
 HYUNDAI_CARD_DEFAULT = "The CJ-M Edition2"
+LOTTE_CARD = ""   # LOCA 결제요청 화면에 보여야 하는 카드 이름. 비우면 확인 안 함(명령줄·카드 한 장) (2026-11-29)
 HYUNDAI_CARD = HYUNDAI_CARD_DEFAULT   # 기본 카드 (사용자 지정, ORDER_STEPMAP 8). 작업마다 카드 이름으로 바꾼다 (사용자 지시 2026-11-29)
 POLL_SEC = 0.15
 START = time.time()
@@ -343,6 +344,19 @@ def enter_loca_app(timeout: float = 30) -> None:
     raise PayStop(f"LOCA 결제요청 미도달 (현재 화면: {focus().split('/')[-1]})")
 
 
+def check_lotte_card(shown: list[str]) -> None:
+    """LOCA 결제요청 화면에 지정 카드 이름이 보이는지 (사용자 지시 2026-11-29: 다른 사장님은 롯데카드가 여러 장일 수 있다).
+    ⚠️ 카드 여러 장일 때 LOCA 화면·카드 바꾸는 경로는 미실측 → 이름이 안 보이면 결제하지 않고 화면 글자를 남기고 멈춘다."""
+    texts = [t for t in shown if t.strip()]
+    log(f"LOCA 결제요청 화면 글자: {texts}")   # 카드 여러 장 화면 실측용
+    if not LOTTE_CARD:
+        return
+    key = lambda s: "".join(s.split()).lower()
+    if not any(key(LOTTE_CARD) in key(t) for t in texts):
+        raise PayStop(f"LOCA 결제요청 화면에 카드 '{LOTTE_CARD}' 가 안 보임 — 결제 안 함 (화면 글자: {texts})")
+    log(f"LOCA 카드 확인: {LOTTE_CARD}")
+
+
 def pay_lotte(amount: int, enter_pin: bool = True) -> bool:
     """로카페이 → LOCA 앱 금액·가맹점 확인 → 간편번호 → 확인. 3mall pay_lotte 와 같은 구간."""
     enter_loca_app()
@@ -350,6 +364,7 @@ def pay_lotte(amount: int, enter_pin: bool = True) -> bool:
     shown = [n.get("text", "") for n in nodes(tree)]
     if f"{amount:,}원" not in shown or "CJ올리브영" not in shown:
         raise PayStop("LOCA 결제요청의 금액·가맹점이 주문서와 다름")
+    check_lotte_card(shown)
     pl.tap(center(find(tree, rid="bt_appcard_pay_request_payment")))
     log("LOCA 금액·가맹점 확인, 결제하기")
     wait_focus("SimpleNumberAuthActivity", 15)
