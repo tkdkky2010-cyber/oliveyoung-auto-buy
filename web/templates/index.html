@@ -52,6 +52,10 @@
         <select name="card"><option value="lotte">롯데카드</option><option value="hyundai">현대카드</option></select>
         <small class="muted">삼성카드는 사용하지 않습니다</small>
       </label>
+      <label id="card-name-label">카드 이름 (현대카드 앱)
+        <input name="card_name" maxlength="60" value="The CJ-M Edition2" placeholder="현대카드 앱에 보이는 카드 이름">
+        <small class="muted">현대카드 앱 안에서 이 이름의 카드 한 장만 골라 결제 · 띄어쓰기·대소문자 무시 · 맞는 카드가 없거나 여러 장이면 결제하지 않고 멈춤</small>
+      </label>
       <label>옵션 번호 <input name="option" type="number" min="1" placeholder="옵션 1개면 비움"></label>
       <label>구매 수량 <input name="quantity" type="number" min="1" max="10" value="1"></label>
       <label>계정별 최대 결제금액(원) <input name="max_amount_per_account" type="number" min="0" value="0"><small class="muted">선택 · 0 = 제한 없음 · 넘으면 결제 직전 멈춤(가격 변동·포인트 미적용 대비)</small></label>

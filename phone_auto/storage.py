@@ -17,7 +17,7 @@ DB_PATH = ROOT / "database" / "app.db"
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS runs (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
-  link TEXT NOT NULL, card TEXT NOT NULL, option_no INTEGER, quantity INTEGER NOT NULL DEFAULT 1,
+  link TEXT NOT NULL, card TEXT NOT NULL, card_name TEXT NOT NULL DEFAULT '', option_no INTEGER, quantity INTEGER NOT NULL DEFAULT 1,
   accounts TEXT NOT NULL, mode TEXT NOT NULL, device TEXT NOT NULL DEFAULT '',
   max_amount_per_account INTEGER NOT NULL DEFAULT 0, max_total_amount INTEGER NOT NULL DEFAULT 0,
   address_keyword TEXT NOT NULL DEFAULT '', pin_mode TEXT NOT NULL DEFAULT 'auto',
@@ -90,6 +90,8 @@ def init() -> None:
     with _write_lock:
         c = conn()
         c.executescript(SCHEMA)
+        if "card_name" not in {r[1] for r in c.execute("PRAGMA table_info(runs)")}:   # 2026-11-29 추가 — 예전 DB 이전
+            c.execute("ALTER TABLE runs ADD COLUMN card_name TEXT NOT NULL DEFAULT ''")
         for k, v in DEFAULT_SETTINGS.items():
             c.execute("INSERT OR IGNORE INTO settings(key, value) VALUES (?, ?)", (k, json.dumps(v)))
         c.commit()

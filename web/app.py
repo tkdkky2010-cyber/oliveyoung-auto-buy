@@ -218,6 +218,7 @@ class RunIn(BaseModel):
     link: str = Field(max_length=500)
     accounts: str = Field(max_length=500)
     card: str
+    card_name: str = Field(default="", max_length=60)
     mode: str = "prepare"
     option: int | None = None
     quantity: int = 1

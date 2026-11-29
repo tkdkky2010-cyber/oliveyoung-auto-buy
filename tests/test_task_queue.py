@@ -19,7 +19,7 @@ def mgr(scenario=None, step=0.01, flows=None):
 
 
 def reg(m, **kw):
-    p = {"link": LINK, "accounts": "1-3", "card": "hyundai", "mode": "simulate", "address_keyword": "홍길동",
+    p = {"link": LINK, "accounts": "1-3", "card": "hyundai", "card_name": "The CJ-M Edition2", "mode": "simulate", "address_keyword": "홍길동",
          "account_delay": 0}
     p.update(kw)
     return m.register(p)
@@ -276,3 +276,22 @@ def test_cloudflare_timeout_fails_account_and_continues(tmpdb):
     assert jobs[0]["status"] == "failed" and "CLOUDFLARE_TIMEOUT" in jobs[0]["error"]
     assert jobs[1]["status"] == "completed"
     assert tmpdb.one("SELECT COUNT(*) n FROM payments WHERE account_no='1'")["n"] == 0
+
+
+def test_hyundai_requires_card_name():
+    m = mgr()
+    with pytest.raises(ValueError):
+        reg(m, card_name="")
+    rid = reg(m, card_name="  The  CJ-M Edition2 ")
+    assert m.snapshot(rid)["run"]["card_name"] == "The CJ-M Edition2"
+    assert m.snapshot(reg(m, card="lotte", card_name="아무거나"))["run"]["card_name"] == ""
+
+
+def test_match_card_only_exact_one():
+    import phone_pay as pp
+    cards = [{"name": "The CJ-M Edition2"}, {"name": "The CJ-M Edition2 Plus"}, {"name": "현대카드 ZERO Edition2"}]
+    assert pp.match_card(cards, "the cj-m  edition2")["name"] == "The CJ-M Edition2"
+    assert pp.match_card(cards, "ZERO")["name"] == "현대카드 ZERO Edition2"
+    for bad in ("Edition2", "없는카드"):
+        with pytest.raises(pp.PayStop):
+            pp.match_card(cards, bad)

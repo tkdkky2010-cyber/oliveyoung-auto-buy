@@ -31,7 +31,8 @@ CARD_NAMES = {"lotte": "롯데카드", "hyundai": "현대카드"}
 BASKET_ICON = (1006, 142)   # 마이페이지·홈 우측 상단 장바구니 (실측)
 SAFE_TOP, SAFE_BOTTOM = 220, 2200   # 헤더·하단바에 가리지 않는 y 범위 (실측)
 HYUNDAI_PKG = "com.hyundaicard.appcard"
-HYUNDAI_CARD = "The CJ-M Edition2"   # 올영은 현대카드 앱에서 이 카드로 결제 (사용자 지정, ORDER_STEPMAP 8)
+HYUNDAI_CARD_DEFAULT = "The CJ-M Edition2"
+HYUNDAI_CARD = HYUNDAI_CARD_DEFAULT   # 기본 카드 (사용자 지정, ORDER_STEPMAP 8). 작업마다 카드 이름으로 바꾼다 (사용자 지시 2026-11-29)
 POLL_SEC = 0.15
 START = time.time()
 PIN_MODE = os.environ.get("PIN_MODE", "auto")     # auto = card_secrets.json 으로 코드가 입력 / manual = 사용자가 직접
@@ -211,6 +212,8 @@ def payment_area():
             raise PayStop("결제 영역을 찾지 못함")
         if tappable(card) and tappable(check) and tappable(find(tree, rid="btnPay")):
             return tree
+        if tappable(card) and not tappable(check) and pl._bounds(check)[1] > pl._bounds(card)[3]:
+            return tree   # 2026-11-29 실측: '포인트 사용' 칸이 생겨 카드 칸과 동의 칸이 한 화면에 안 들어감 → agree_area 로
         scroll_up(max(pl._bounds(check)[1] and 1320 - round(pl._bounds(check)[1] * adb.BASE_H / adb.sy(adb.BASE_H)), 200))   # 동의 칸을 y≈1320 으로 (실측 배치)
     raise PayStop("결제 영역을 화면에 띄우지 못함")
 
@@ -247,6 +250,19 @@ def select_card(card: str, tree):
     return tree
 
 
+def agree_area(card: str):
+    """카드 고른 뒤 '모두 동의'·결제하기가 보이게 천천히 내린다. 2026-11-29 실측: '포인트 사용' 칸이 생겨
+    카드 칸(y 1520)과 동의 칸이 한 화면에 안 들어간다. 내린 뒤 카드·일시불을 다시 확인한다."""
+    for _ in range(5):
+        tree = pl.dump_tree(retries=2)
+        if tappable(find(tree, rid="auto-all-check")) and tappable(find(tree, rid="btnPay")):
+            if text_of(tree, "acqrCd") != CARD_NAMES[card] or text_of(tree, "instMmCnt") != "일시불":
+                raise PayStop("내린 뒤 카드 또는 일시불 확인 실패")
+            return tree
+        swipe((540, 1500), (540, 900), 600)
+    raise PayStop("모두 동의·결제하기를 화면에 띄우지 못함")
+
+
 def checkbox_is_dark(box: tuple[int, int, int, int]) -> bool:
     """dump 의 checked 는 안 바뀐다(실측) → 픽셀로 판정. 미체크 254 / 체크 43."""
     x1, y1, x2, y2 = box
@@ -279,7 +295,8 @@ def prepare_payment(card: str) -> tuple:
         raise PayStop(f"사용하지 않는 카드: {card} (삼성카드 금지 — 현대·롯데만)")
     if PIN_MODE == "auto" and not ocr_keypad.has_pin(card):
         raise PayStop(f"{CARD_NAMES[card]} PIN 이 card_secrets.json 에 없음 — PIN_MODE=manual 로 직접 인증하거나 추가")
-    tree = select_card(card, payment_area())
+    select_card(card, payment_area())
+    tree = agree_area(card)
     agree_all(tree)
     button = find(tree, rid="btnPay")
     amount = number(button.get("text", ""))
@@ -403,14 +420,24 @@ def hyundai_cards(tree) -> list[dict]:
     return out
 
 
+def match_card(cards: list[dict], name: str) -> dict:
+    """카드 이름으로 정확히 한 장을 고른다. 공백·대소문자 무시, 완전 일치 우선, 없으면 포함 일치.
+    후보가 0장이거나 2장 이상이면 다른 카드로 결제되지 않게 멈춘다 (사용자 지시 2026-11-29: 지정 카드로만)."""
+    key = lambda s: "".join(s.split()).lower()
+    exact = [c for c in cards if key(c["name"]) == key(name)]
+    hits = exact or [c for c in cards if key(name) in key(c["name"])]
+    if len(hits) != 1:
+        raise PayStop(f"카드 '{name}' 후보 {len(hits)}장 — 정확한 이름 필요 (목록: {[c['name'] for c in cards]})")
+    return hits[0]
+
+
 def select_hyundai_card(tries: int = 3):
     """HYUNDAI_CARD 선택 + dump 재확인. 다른 카드로 결제되느니 멈춘다. 목록은 늦게 뜬다(3mall: 최대 30초)."""
     for _ in range(tries):
         tree = wait_tree(lambda t: bool(hyundai_cards(t)), 30, "현대카드 카드 목록")
         cards = hyundai_cards(tree)
-        hit = next((c for c in cards if HYUNDAI_CARD in c["name"]), None)
-        if hit is None:
-            raise PayStop(f"'{HYUNDAI_CARD}' 없음 (목록: {[c['name'] for c in cards]})")
+        log(f"현대카드 앱 카드 목록: {[c['name'] for c in cards]}")
+        hit = match_card(cards, HYUNDAI_CARD)
         if hit["selected"]:
             log(f"카드 선택 확인: {hit['name']}")
             return tree

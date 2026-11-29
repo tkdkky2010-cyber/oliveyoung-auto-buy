@@ -402,7 +402,9 @@ def fill_form(acct: dict, code: str, layout: dict, tree: ET.Element | None = Non
     if button is None:
         return "login_button"
     x1, y1, x2, y2 = button
+    shot_login(acct.get("no", ""), "1_before_tap")
     tap(((x1 + x2) // 2, (y1 + y2) // 2))
+    shot_login(acct.get("no", ""), "2_after_tap")
     return ""
 
 
@@ -572,6 +574,21 @@ def dismiss_error(layout: dict, tree: ET.Element | None = None) -> None:
 
 SAVE_FAIL_SHOTS = os.environ.get("SAVE_FAIL_SHOTS", "1") != "0"
 MAX_FAIL_SHOTS = 50
+
+
+def shot_login(no: str, tag: str) -> None:
+    """로그인 버튼 탭 전후 화면을 logs/login_shots 에 남긴다 (사용자 지시 2026-11-29). 최근 MAX_FAIL_SHOTS 장만."""
+    if not SAVE_FAIL_SHOTS:
+        return
+    try:
+        shots = LOG_DIR / "login_shots"
+        shots.mkdir(parents=True, exist_ok=True)
+        adb_screencap().save(shots / f"login_{no}_{dt.datetime.now():%m%d_%H%M%S}_{tag}.png")
+        old = sorted(shots.glob("login_*.png"), key=lambda p: p.stat().st_mtime)
+        for p in old[:-MAX_FAIL_SHOTS]:
+            p.unlink(missing_ok=True)
+    except Exception as e:
+        print(f"[phone_login] 로그인 화면 저장 못 함: {type(e).__name__}", flush=True)
 
 
 def shot_fail(no: str, tag: str) -> None:

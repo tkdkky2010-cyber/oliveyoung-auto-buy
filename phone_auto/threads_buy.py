@@ -8,7 +8,7 @@
 <링크> = 쓰레드 글 주소, 또는 올영 상품 주소(바로 올영 앱으로 연다). [옵션번호] = 옵션이 여러 개일 때 몇 번째(1부터).
 옵션이 1개면 번호 없이 그걸 산다. 여러 개인데 번호가 없으면 옵션 목록을 보여주고 멈춘다 (사용자 지시 2026-11-27).
 
-사용:  python phone_auto/threads_buy.py prepare <계정번호> <lotte|hyundai> <링크> [옵션번호]   # 결제하기 직전까지
+사용:  python phone_auto/threads_buy.py prepare <계정번호> <lotte|hyundai> <링크> [옵션번호] [--qty N] [--card-name "카드이름"]   # 결제하기 직전까지
        python3 phone_auto/threads_buy.py pay <계정번호> <lotte|hyundai> <쓰레드링크>      # 주문완료까지 (실제 결제)
        python3 phone_auto/threads_buy.py pay-all <1-10|1,3,5> <lotte|hyundai> <쓰레드링크> # 계정마다 로그아웃→로그인→구매 반복
 """
@@ -102,6 +102,16 @@ def oy_link_hits() -> dict:
     return ocr_then_dump(pick)
 
 
+def close_threads_popup() -> None:
+    """크롬 쓰레드 'Threads 열기 / Instagram으로 계속하기' 팝업이 떠 있으면 스크롤이 안 먹는다 (2026-11-29 실측).
+    두 버튼은 누르지 않고, 팝업 아래 빈 자리(Instagram 버튼 +230px, 오른쪽 끝)를 눌러 닫는다."""
+    hit = next((t for t in pl.ocr_texts(pl.adb_screencap()) if "Instagram으로" in t["text"]), None)
+    if hit:
+        pl.tap((adb.sx(1000), hit["cy"] + adb.sy(230)))
+        log("쓰레드 팝업 닫음")
+        time.sleep(1)
+
+
 def find_oy_link(scrolls: int = 4, load_wait: float = 10) -> dict:
     """글에서 올영 링크를 찾는다. 서로 다른 링크가 2개 이상이면 어떤 걸 살지 추측하지 않고 멈춘다.
     처음엔 페이지가 뜰 때까지 내리지 않고 기다린다 — 로딩 중에 내리면 링크를 지나친다."""
@@ -116,6 +126,7 @@ def find_oy_link(scrolls: int = 4, load_wait: float = 10) -> dict:
             return hit
         if len(hits) > 1:
             raise PayStop(f"올영 링크가 여러 개: {', '.join(hits)} — 어떤 상품인지 지정 필요")
+        close_threads_popup()
         pp.swipe_down()
     raise PayStop("쓰레드 글에서 올영 링크를 못 찾음")
 
@@ -200,16 +211,20 @@ def option_name(text: str) -> str:
 
 
 def option_rows(tree) -> list:
-    """옵션 목록 행(실측 2026-11-27): Button, x 84~995, 글자에 가격('원'). 화면 밖 행은 높이 0."""
+    """옵션 목록 행(실측 2026-11-27): Button, x 84~995, 글자에 가격('원'). 화면 밖 행은 높이 0.
+    ⚠️ 주문서의 'N원 결제하기' 버튼도 이 모양이라 옵션으로 잘못 눌렀다(2026-11-29 실측) → '결제' 글자와 주문서 화면은 뺀다."""
+    if pp.text_of(tree, "addrSummaryName"):
+        return []
     return [n for n in pp.nodes(tree) if n.get("class", "").endswith("Button") and "원" in n.get("text", "")
-            and pl._bounds(n)[0] < adb.sx(100) and pl._bounds(n)[2] > adb.sx(900)]
+            and "결제" not in n.get("text", "") and pl._bounds(n)[0] < adb.sx(100) and pl._bounds(n)[2] > adb.sx(900)]
 
 
 def shown(tree, cls: str, text: str | None = None, min_y: int = 0):
     """높이가 있는(실제로 보이는) cls 노드. 화면 밖 노드는 높이 0 으로 dump 에 남아 있다 (실측)."""
     for n in pp.nodes(tree):
         x1, y1, x2, y2 = pl._bounds(n)
-        if n.get("class", "").endswith(cls) and y2 - y1 > 20 and y1 >= adb.sy(min_y) and (text is None or n.get("text") == text):
+        if n.get("class", "").endswith(cls) and y2 - y1 > 20 and y1 >= adb.sy(min_y) \
+                and (text is None or text in (n.get("text"), n.get("content-desc"))):   # 버튼 이름이 content-desc 인 것도 있다(실측)
             return n
     return None
 
@@ -255,7 +270,7 @@ def choose_option(tree, option: int | None):
 
 
 def quantity_value(tree) -> int | None:
-    box = shown(tree, "EditText")
+    box = shown(tree, "EditText", min_y=1200)   # 하단 옵션 창의 수량 칸 (실측 y 1686)
     if box is None:
         return None
     digits = re.sub(r"\D", "", box.get("text", ""))
@@ -278,8 +293,7 @@ def set_quantity(tree, quantity: int):
             return tree
         if cur > quantity:
             raise PayStop(f"수량이 목표보다 큼({cur} > {quantity}) — 멈춤")
-        plus = next((n for n in pp.nodes(tree) if n.get("content-desc", "") == "수량 증가"
-                     and pl._bounds(n)[3] - pl._bounds(n)[1] > 20), None)
+        plus = shown(tree, "Button", "수량 증가", min_y=1200)
         if plus is None:
             raise PayStop("'수량 증가' 버튼을 찾지 못함")
         pl.tap(pp.center(plus))
@@ -287,17 +301,29 @@ def set_quantity(tree, quantity: int):
     raise PayStop("수량을 맞추지 못함")
 
 
+def open_option_layer():
+    """상품 페이지 하단 손잡이 '옵션뷰레이어 열기'(Button desc) → 수량(- 1 +) 또는 옵션 목록 (2026-11-29 실측).
+    옵션 1개 상품은 '바로구매' 를 누르면 수량 창 없이 곧장 주문서로 가므로, 수량은 이 창에서 먼저 바꾼다."""
+    tree = pp.wait_tree(lambda t: shown(t, "Button", "옵션뷰레이어 열기", min_y=1500) is not None, 10, "옵션 손잡이")
+    pl.tap(pp.center(shown(tree, "Button", "옵션뷰레이어 열기", min_y=1500)))
+    log("옵션 창 열기")
+    return pp.wait_tree(lambda t: bool(option_rows(t)) or quantity_value(t) is not None, 10, "옵션 창")
+
+
 def buy_now(option: int | None = None, quantity: int = 1):
-    """상품 페이지 하단 '바로구매'(실측: '구매하기' 버튼은 없음) → 옵션 목록이면 고르기 → 수량 → '바로구매' → 주문서."""
-    tap_word("바로구매", 10, min_y=1800)
-    tree = pp.wait_tree(lambda t: bool(option_rows(t)) or selected_ready(t) or bool(pp.text_of(t, "addrSummaryName")),
-                        10, "바로구매 이후 화면")
-    if option_rows(tree):
-        tree = choose_option(tree, option)   # (예전: 여기서 dump 를 한 번 더 했다)
-    if not pp.text_of(tree, "addrSummaryName"):
+    """상품 페이지 → 옵션 고르기 → 수량 → '바로구매' → 주문서.
+    수량 2개 이상이면 '바로구매' 전에 하단 옵션 창에서 맞춘다 (옵션 1개 상품은 바로구매 = 곧장 주문서, 2026-11-29 실측)."""
+    if quantity != 1:
+        tree = open_option_layer()
+        if option_rows(tree):
+            tree = choose_option(tree, option)
         tree = set_quantity(tree, quantity)
-    elif quantity != 1:
-        raise PayStop("수량 선택 화면 없이 주문서로 넘어감 — 수량 2개 이상은 확인 불가")
+    else:
+        tap_word("바로구매", 10, min_y=1800)
+        tree = pp.wait_tree(lambda t: bool(option_rows(t)) or selected_ready(t) or bool(pp.text_of(t, "addrSummaryName")),
+                            10, "바로구매 이후 화면")
+        if option_rows(tree):
+            tree = choose_option(tree, option)   # (예전: 여기서 dump 를 한 번 더 했다)
     if not pp.text_of(tree, "addrSummaryName"):
         button = shown(tree, "Button", "바로구매", min_y=1800)
         if button is None:
@@ -336,7 +362,7 @@ def parse_accounts(spec: str) -> list[str]:
     raise ValueError(f"계정번호 형식 오류: {spec} (예: 1-10 또는 1,3,5)")
 
 
-def pay_all(spec: str, card: str, url: str, option: int | None = None) -> None:
+def pay_all(spec: str, card: str, url: str, option: int | None = None, quantity: int = 1) -> None:
     """계정마다 로그아웃 → 로그인 → 쓰레드 → 구매를 순서대로. 한 계정이라도 멈추면 전체를 멈춘다(이중결제 방지)."""
     nos = parse_accounts(spec)
     for no in nos:
@@ -345,7 +371,7 @@ def pay_all(spec: str, card: str, url: str, option: int | None = None) -> None:
     for i, no in enumerate(nos, 1):
         log(f"===== {no}번 계정 ({i}/{len(nos)})")
         try:
-            order = pay(no, card, url, option)
+            order = pay(no, card, url, option, quantity)
         except (PayStop, RuntimeError, ValueError) as e:
             raise PayStop(f"{no}번에서 멈춤: {e} | 완료: {', '.join(done) or '없음'} | 재실행 전 {no}번 주문내역 확인")
         done.append(f"{no}번 {order}")
@@ -354,6 +380,18 @@ def pay_all(spec: str, card: str, url: str, option: int | None = None) -> None:
 
 def main() -> int:
     args = sys.argv[1:]
+    flags = {}
+    while len(args) >= 2 and args[-2] in ("--qty", "--card-name"):   # 끝에 --qty N / --card-name "카드이름" (2026-11-29)
+        flags[args[-2]], args = args[-1], args[:-2]
+    if not flags.get("--qty", "1").isdigit():
+        print(__doc__)
+        return 2
+    quantity = int(flags.get("--qty", "1"))
+    if "--card-name" in flags:
+        if args[2:3] != ["hyundai"]:
+            print("--card-name 은 hyundai 에서만 쓴다 (롯데 LOCA 는 카드 선택 화면 없음)")
+            return 2
+        pp.HYUNDAI_CARD = flags["--card-name"]
     if len(args) not in (4, 5) or args[0] not in ("prepare", "pay", "pay-all") or args[2] not in pp.CARD_NAMES \
             or (len(args) == 5 and not args[4].isdigit()):
         print(__doc__)
@@ -361,7 +399,9 @@ def main() -> int:
     cmd, no, card, url = args[:4]
     option = int(args[4]) if len(args) == 5 else None
     try:
-        {"prepare": prepare, "pay": pay, "pay-all": pay_all}[cmd](no, card, url, option)
+        if card == "hyundai":
+            log(f"현대카드 앱 결제 카드: {pp.HYUNDAI_CARD}")
+        {"prepare": prepare, "pay": pay, "pay-all": pay_all}[cmd](no, card, url, option, quantity)
     except (PayStop, RuntimeError, ValueError) as e:
         log(f"중단: {e}")
         return 1

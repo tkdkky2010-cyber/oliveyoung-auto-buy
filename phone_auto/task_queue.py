@@ -98,9 +98,10 @@ class PhoneFlow:
         import threads_buy as tb
         self.pl, self.pp, self.tb = pl, pp, tb
 
-    def bind(self, guard, pay_hook, auth_hook, pin_mode: str, cancel_check):
+    def bind(self, guard, pay_hook, auth_hook, pin_mode: str, cancel_check, card_name: str = ""):
         self.pp.ORDER_GUARD, self.pp.PAY_HOOK, self.pl.AUTH_HOOK = guard, pay_hook, auth_hook
         self.pp.PIN_MODE = pin_mode
+        self.pp.HYUNDAI_CARD = card_name or self.pp.HYUNDAI_CARD_DEFAULT   # 현대카드 앱 안에서 고를 카드 (작업마다)
         self.pl.CANCEL_CHECK = cancel_check   # Cloudflare 대기 중 일시정지·중지에 바로 반응
 
     def unbind(self):
@@ -142,7 +143,7 @@ class SimFlow:
         self.no = ""
         self.disconnected_once = set()
 
-    def bind(self, guard, pay_hook, auth_hook, pin_mode, cancel_check):
+    def bind(self, guard, pay_hook, auth_hook, pin_mode, cancel_check, card_name=""):
         self.guard, self.hook, self.auth, self.cancel = guard, pay_hook, auth_hook, cancel_check
 
     def unbind(self):
@@ -257,6 +258,11 @@ class TaskManager:
         card = p.get("card", "")
         if card not in CARDS:
             raise ValueError("카드는 lotte(롯데) 또는 hyundai(현대)만 — 삼성카드 사용 금지")
+        card_name = " ".join((p.get("card_name") or "").split())
+        if card == "hyundai" and len(card_name) < 2:
+            raise ValueError("현대카드는 카드 이름이 필수입니다 — 현대카드 앱에 보이는 이름 (예: The CJ-M Edition2)")
+        if card != "hyundai":
+            card_name = ""   # 롯데(LOCA) 앱은 카드 선택 화면이 없다
         link = (p.get("link") or "").strip()
         if not LINK_RE.match(link):
             raise ValueError("쓰레드 글 주소 또는 올리브영 상품 주소(https://…)를 넣어 주세요")
@@ -285,10 +291,10 @@ class TaskManager:
             raise ValueError("계정 사이 쉬는 시간은 0~600초")
         ts = db.now()
         run_id = db.execute(
-            "INSERT INTO runs(link, card, option_no, quantity, accounts, mode, device, max_amount_per_account, "
+            "INSERT INTO runs(link, card, card_name, option_no, quantity, accounts, mode, device, max_amount_per_account, "
             "max_total_amount, address_keyword, pin_mode, stop_on_failure, "
-            "allow_repeat, account_delay, status, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,'registered',?,?)",
-            (link, card, option, quantity, ",".join(nos), mode, p.get("device") or "",
+            "allow_repeat, account_delay, status, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'registered',?,?)",
+            (link, card, card_name, option, quantity, ",".join(nos), mode, p.get("device") or "",
              int(p.get("max_amount_per_account") or 0), int(p.get("max_total_amount") or 0),
              address, pin_mode, int(bool(p.get("stop_on_failure", True))),
              int(bool(p.get("allow_repeat", False))), delay, ts, ts))
@@ -584,7 +590,7 @@ class TaskManager:
         router.sinks[threading.get_ident()] = log
         # dry-run(prepare)은 PIN 단계까지 가지 않으므로 card_secrets.json 없이도 돌게 manual 로 묶는다
         pin_mode = "manual" if run["mode"] == "prepare" else run["pin_mode"]
-        flow.bind(guard, pay_hook, auth_hook, pin_mode, ctl.checkpoint)
+        flow.bind(guard, pay_hook, auth_hook, pin_mode, ctl.checkpoint, run["card_name"])
         self._job(job_id, status="running", started_at=db.now(), error="")
         t_job = time.monotonic()
         ocr0 = _ocr_counts()
