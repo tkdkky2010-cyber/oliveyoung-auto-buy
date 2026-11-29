@@ -509,33 +509,71 @@ def fill_form(acct: dict, code: str, layout: dict, tree: ET.Element | None = Non
     return ""
 
 
+def _is_login_option_label(s: str) -> bool:
+    """로그인 버튼 위 '아이디 저장' / '자동 로그인' — Cloudflare 와 혼동 금지."""
+    t = (s or "").replace(" ", "")
+    return any(k in t for k in ("아이디저장", "자동로그인", "로그인상태유지", "아이디기억"))
+
+
 def _find_cloudflare_tap(tree: ET.Element | None) -> tuple[int, int] | None:
-    """Cloudflare '사람인지 확인' 체크 칸 좌표. dump → OCR 순."""
+    """Cloudflare 체크 칸만 찾는다. 화면 위→아래:
+      Cloudflare(사람인지 확인) → 아이디 저장 / 자동 로그인 → 로그인 버튼
+    아래 두 체크박스는 절대 탭하지 않는다.
+    탭 위치 = 위젯/문구의 왼쪽(실제 체크 박스 쪽).
+    """
+    def left_of_bounds(x1, y1, x2, y2) -> tuple[int, int]:
+        return (x1 + max(24, (x2 - x1) // 8), (y1 + y2) // 2)
+
     if tree is not None:
+        cf_nodes = []
         for n in tree.iter("node"):
             if not _visible(n):
                 continue
             rid = n.attrib.get("resource-id", "")
             text = n.attrib.get("text", "")
             desc = n.attrib.get("content-desc", "")
-            cls = n.attrib.get("class", "")
-            blob = f"{rid} {text} {desc}".lower()
-            if "cloudflare" in blob or "사람인지" in text or "확인하십시오" in text:
-                x1, y1, x2, y2 = _bounds(n)
-                return (x1 + x2) // 2, (y1 + y2) // 2
-            if "CheckBox" in cls and ("성공" not in text):
-                x1, y1, x2, y2 = _bounds(n)
-                if y1 > 400:
-                    return (x1 + x2) // 2, (y1 + y2) // 2
+            if _is_login_option_label(text) or _is_login_option_label(desc):
+                continue
+            if "cloudflare" in rid.lower():
+                b = _bounds(n)
+                if b and b[2] > b[0] and b[3] > b[1]:
+                    area = (b[2] - b[0]) * (b[3] - b[1])
+                    cf_nodes.append((area, b))
+        if cf_nodes:
+            cf_nodes.sort(key=lambda t: t[0], reverse=True)
+            _, b = cf_nodes[0]
+            return left_of_bounds(*b)
+
+        for n in tree.iter("node"):
+            if not _visible(n):
+                continue
+            text = n.attrib.get("text", "")
+            desc = n.attrib.get("content-desc", "")
+            if _is_login_option_label(text) or _is_login_option_label(desc):
+                continue
+            blob = text + desc
+            if "사람인지" in blob or "확인하십시오" in blob or "I'm not a robot" in blob:
+                b = _bounds(n)
+                if b and b[2] > b[0]:
+                    x1, y1, x2, y2 = b
+                    return (max(40, x1 - 80), (y1 + y2) // 2)
+
         for it in dump_texts(tree):
-            t = it["text"].replace(" ", "")
-            if "사람인지확인" in t or "확인하십시오" in t or "정보보호" in t:
-                return it["cx"], it["cy"]
+            raw = it["text"]
+            if _is_login_option_label(raw):
+                continue
+            t = raw.replace(" ", "")
+            if "사람인지확인" in t or "확인하십시오" in t:
+                return (max(40, it["cx"] - 120), it["cy"])
+
     ocr = ocr_texts(adb_screencap())
-    for label in ("사람인지 확인", "사람인지확인", "확인하십시오", "I'm not a robot"):
-        hit = next((t for t in ocr if label.replace(" ", "") in t["text"].replace(" ", "")), None)
-        if hit:
-            return hit["cx"], hit["cy"]
+    for t in ocr:
+        raw = t["text"]
+        if _is_login_option_label(raw):
+            continue
+        compact = raw.replace(" ", "")
+        if any(k in compact for k in ("사람인지확인", "확인하십시오", "정보보호를위해")):
+            return (max(40, t["cx"] - 120), t["cy"])
     return None
 
 
