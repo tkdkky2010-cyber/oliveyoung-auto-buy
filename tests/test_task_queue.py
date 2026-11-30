@@ -314,6 +314,7 @@ def test_match_card_only_exact_one():
     cards = [{"name": "The CJ-M Edition2"}, {"name": "The CJ-M Edition2 Plus"}, {"name": "현대카드 ZERO Edition2"}]
     assert pp.match_card(cards, "the cj-m  edition2")["name"] == "The CJ-M Edition2"
     assert pp.match_card(cards, "ZERO")["name"] == "현대카드 ZERO Edition2"
-    for bad in ("Edition2", "없는카드"):
+    assert pp.match_card(cards, "현대카드 ZERO Editon2")["name"] == "현대카드 ZERO Edition2"   # 한 글자 빠짐 → 90% 이상
+    for bad in ("Edition2", "없는카드", "The CJ-M Editon2"):   # 여러 장 / 없음 / 오타라 두 장이 90% 이상
         with pytest.raises(pp.PayStop):
             pp.match_card(cards, bad)

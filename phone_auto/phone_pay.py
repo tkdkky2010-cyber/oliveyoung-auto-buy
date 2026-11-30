@@ -454,13 +454,15 @@ def hyundai_cards(tree) -> list[dict]:
 
 
 def match_card(cards: list[dict], name: str) -> dict:
-    """카드 이름으로 정확히 한 장을 고른다. 공백·대소문자 무시, 완전 일치 우선, 없으면 포함 일치.
-    후보가 0장이거나 2장 이상이면 다른 카드로 결제되지 않게 멈춘다 (사용자 지시 2026-11-29: 지정 카드로만)."""
+    """카드 이름으로 정확히 한 장을 고른다. 공백·대소문자 무시, 완전 일치 우선, 없으면 싱크로율 90% 이상
+    (사용자 지시 2026-11-29: 롯데와 같은 규칙). 후보가 0장이거나 2장 이상이면 다른 카드로 결제되지 않게 멈춘다."""
     key = lambda s: "".join(s.split()).lower()
+    scores = {c["name"]: card_similarity(name, c["name"]) for c in cards}
+    log(f"카드 싱크로율 ('{name}'): {', '.join(f'{n} {v:.0%}' for n, v in scores.items())}")
     exact = [c for c in cards if key(c["name"]) == key(name)]
-    hits = exact or [c for c in cards if key(name) in key(c["name"])]
+    hits = exact or [c for c in cards if scores[c["name"]] >= CARD_MATCH_MIN]
     if len(hits) != 1:
-        raise PayStop(f"카드 '{name}' 후보 {len(hits)}장 — 정확한 이름 필요 (목록: {[c['name'] for c in cards]})")
+        raise PayStop(f"카드 '{name}' 90% 이상 후보 {len(hits)}장 — 정확한 이름 필요 (목록: {[c['name'] for c in cards]})")
     return hits[0]
 
 
